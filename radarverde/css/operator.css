@@ -1,0 +1,20 @@
+/* RadarVerde · vista Operador */
+.app[data-role='operador'] { --panel-w: 480px; }
+@media (max-width: 1240px) { .app[data-role='operador'] { --panel-w: 420px; } }
+@media (max-width: 860px) { .app[data-role='operador'] { --panel-w: 100%; } }
+
+.op-route .swatch { --c: inherit; background: var(--c); }
+.op-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 14px; font-size: 13.5px; }
+.op-dl dt { color: var(--muted); }
+.op-dl dd { margin: 0; color: var(--ink); }
+.op-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 13px; }
+.op-prog-k { color: var(--muted); }
+.op-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--line-2); overflow: hidden; }
+.op-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--c, var(--emerald)); transition: width 0.4s; }
+.op-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.op-report { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.op-report[hidden] { display: none; }
+.op-me { display: flex; align-items: center; gap: 14px; }
+.op-me h3 { font: 700 16px/1.25 var(--font-body); margin: 0; }
+.op-me p { margin: 2px 0 0; font-size: 13px; }
+.op-empty h3 { display: flex; align-items: center; gap: 8px; font: 700 15px/1.25 var(--font-body); margin: 0 0 6px; }
