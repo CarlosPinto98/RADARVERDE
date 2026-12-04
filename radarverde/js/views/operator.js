@@ -27,7 +27,7 @@
     const p = RV.sim.progress(t.id);
     const canRun = t.status === 'en_ruta' && !!r;
     return (
-      '<article class="card op-route" data-truck="' + t.id + '" style="--c:' + (r ? r.color : '#687d8c') + '">' +
+      '<article class="card op-route" data-truck="' + t.id + '" data-route="' + (t.routeId || '') + '" style="--c:' + (r ? r.color : '#687d8c') + '">' +
       '<div class="card-h"><h3>' + (r ? '<span class="swatch"></span>' + U.esc(r.name) : 'Camión sin ruta vinculada') + '</h3>' + ui.pill(stt.label, stt.tone) + '</div>' +
       '<dl class="op-dl"><dt>Camión</dt><dd><span class="mono">' + U.esc(t.plate) + '</span> · ' + U.esc(t.model) + ' · ' + t.capacity + ' m³</dd>' +
       (r
@@ -120,9 +120,21 @@
         c.querySelector('[data-pct]').textContent = pctText(p);
       });
     });
-    /* no se redibuja mientras escribes una novedad */
+    /* Conserva el borrador únicamente si continúa asignado al mismo recorrido. */
     ctx.on(['trucks', 'routes', 'sim'], () => {
-      if (!el.querySelector('.op-report:not([hidden])')) render();
+      const draft = el.querySelector('.op-report:not([hidden])');
+      const owner = draft && draft.closest('[data-truck]');
+      const values = draft && new FormData(draft);
+      render();
+      if (!owner) return;
+      const card = Array.from(el.querySelectorAll('[data-truck]')).find(
+        item => item.dataset.truck === owner.dataset.truck && item.dataset.route === owner.dataset.route
+      );
+      const form = card && card.querySelector('.op-report');
+      if (form) {
+        form.hidden = false;
+        for (const [name, value] of values) form.elements[name].value = value;
+      }
     });
   }
 

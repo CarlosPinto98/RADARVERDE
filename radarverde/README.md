@@ -39,7 +39,6 @@ js/views/citizen.js   Vista Ciudadano
 js/views/recycler.js  Vista Reciclador
 js/views/admin.js     Vista Administrador (CRUD de rutas, camiones, contenedores, avisos)
 js/app.js             Arranque, cambio de rol (#ciudadano, #reciclador, #administrador) y navegación
-```
 
 ## Modelo de datos (localStorage `radarverde.demo.state`)
 

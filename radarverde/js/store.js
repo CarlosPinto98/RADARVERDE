@@ -6,15 +6,61 @@
   const U = RV.util;
   const KEY = 'radarverde.demo.state';
   const listeners = new Set();
-  /* envía el estado a server.py (state.json); las peticiones van en fila para que gane siempre la última */
+  let snapshot = '';
+  let generation = 0;
+  let pending = 0;
   let sending = Promise.resolve();
-  const pushToServer = (json) => {
-    sending = sending.then(() =>
-      fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: json })
-        .then((r) => { if (!r.ok) console.error('[RadarVerde] no se pudo guardar en el servidor', r.status); })
-        .catch((e) => console.error('[RadarVerde] no se pudo guardar en el servidor', e))
-    );
-  };
+  let polling = false;
+
+  function pushToServer(before, after) {
+    generation++;
+    pending++;
+    sending = sending.then(async () => {
+      let warned = false;
+      for (;;) {
+        try {
+          const response = await fetch('/api/state', {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ before: JSON.parse(before || '{}'), after: JSON.parse(after) })
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          break;
+        } catch (error) {
+          if (!warned && RV.ui) RV.ui.toast({ type: 'warning', title: 'Guardado pendiente', msg: 'Comprueba el servidor y mantén abierta esta pestaña mientras se reintenta.' });
+          warned = true;
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+      pending--;
+      if (!pending) refresh();
+    });
+  }
+
+  function accept(raw) {
+    const data = JSON.parse(raw);
+    if (!data || data.version !== RV.SEED_VERSION) return;
+    const state = migrate(data);
+    const json = JSON.stringify(state);
+    if (json === snapshot) return;
+    store.state = state;
+    snapshot = json;
+    if (window.RV_SERVER) U.lsSet(KEY, json);
+    store.emit('*');
+  }
+
+  async function refresh() {
+    if (!window.RV_SERVER || pending || polling) return;
+    const started = generation;
+    polling = true;
+    try {
+      const response = await fetch('/api/state', { cache: 'no-store' });
+      if (response.status !== 200) return;
+      const raw = await response.text();
+      if (!pending && started === generation) accept(raw);
+    } catch (e) {
+      // El siguiente ciclo reintenta cuando regrese la conexión.
+    } finally { polling = false; }
+  }
   /* Datos guardados antes de que existieran las sugerencias: se agregan sin borrar lo demás */
   const migrate = (s) => {
     if (!Array.isArray(s.suggestions)) s.suggestions = RV.seed().suggestions;
@@ -64,6 +110,10 @@
           const s = JSON.parse(raw);
           if (s && s.version === RV.SEED_VERSION) {
             this.state = migrate(s);
+            snapshot = JSON.stringify(this.state);
+            if (window.RV_SERVER && (!window.RV_BOOT_STATE || JSON.stringify(JSON.parse(raw)) !== snapshot)) {
+              pushToServer(window.RV_BOOT_STATE || '', snapshot);
+            }
             return;
           }
         } catch (e) {}
@@ -75,7 +125,8 @@
     save() {
       const json = JSON.stringify(this.state);
       this.persisted = U.lsSet(KEY, json) || !!window.RV_SERVER;
-      if (window.RV_SERVER) pushToServer(json);
+      if (window.RV_SERVER && snapshot !== json) pushToServer(snapshot, json);
+      snapshot = json;
     },
 
     /* Suscripción: topics = 'routes' | ['routes','trucks'] ; devuelve función para cancelar */
@@ -100,13 +151,9 @@
 
     /* Aplica un cambio, guarda y notifica */
     update(topic, mutator) {
-      // Combina las fichas escritas por otras pestañas antes de modificar la actual.
-      const raw = U.lsGet(KEY);
-      if (raw) {
-        try {
-          const profiles = JSON.parse(raw).citizenProfiles;
-          if (profiles) Object.assign(this.state.citizenProfiles, profiles);
-        } catch (e) {}
+      if (!window.RV_SERVER) {
+        const raw = U.lsGet(KEY);
+        if (raw && raw !== snapshot) accept(raw);
       }
       const r = mutator(this.state);
       this.save();
@@ -150,13 +197,15 @@
 
   /* Sincronización entre pestañas: abre la demo en dos ventanas (ciudadano y reciclador) */
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return;
+    if (window.RV_SERVER || e.key !== KEY) return;
     try {
-      const s = JSON.parse(e.newValue);
-      if (s && s.version === RV.SEED_VERSION) {
-        store.state = migrate(s);
-        store.emit('*');
-      }
+      const latest = U.lsGet(KEY);
+      if (latest) accept(latest);
     } catch (err) {}
   });
+  if (window.RV_SERVER) {
+    setInterval(refresh, 1500);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+  }
 })();
